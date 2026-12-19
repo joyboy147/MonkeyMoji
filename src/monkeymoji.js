@@ -65,6 +65,7 @@ export class MonkeyMojiRenderer {
         const black = new THREE.MeshStandardMaterial({ color: 0x080604, roughness: 0.18 });
         const mouth = new THREE.MeshStandardMaterial({ color: 0x3a1011, roughness: 0.7 });
         const tongueMaterial = new THREE.MeshStandardMaterial({ color: 0xd95d67, roughness: 0.75 });
+        const teethMaterial = new THREE.MeshStandardMaterial({ color: 0xfff7dc, roughness: 0.38 });
         const sphere = (w = 32, h = 24) => new THREE.SphereGeometry(1, w, h);
 
         this.modelRoot = new THREE.Group();
@@ -101,12 +102,25 @@ export class MonkeyMojiRenderer {
         this.makeMesh(sphere(12, 8), black, [-0.27, -0.28, 4.94], [0.12, 0.1, 0.06]);
         this.makeMesh(sphere(12, 8), black, [0.27, -0.28, 4.94], [0.12, 0.1, 0.06]);
 
+        // The upper mouth remains anchored while only the lower jaw moves.
+        // This produces much more natural speech than translating one mouth mesh.
+        this.mouthGroup = new THREE.Group();
+        this.mouthGroup.position.set(0, -1.72, 4.34);
+        this.modelRoot.add(this.mouthGroup);
+        this.mouthCavity = this.makeMesh(sphere(28, 18), mouth, [0, -0.12, 0], [1.48, 0.24, 0.18], this.mouthGroup);
+        this.upperLip = this.makeMesh(new THREE.TorusGeometry(0.76, 0.13, 10, 28, Math.PI), skin, [0, 0.02, 0.22], [1.45, 0.75, 0.65], this.mouthGroup);
+        this.leftMouthCorner = this.makeMesh(sphere(16, 12), mouth, [-1.1, -0.02, 0.18], [0.12, 0.12, 0.08], this.mouthGroup);
+        this.rightMouthCorner = this.makeMesh(sphere(16, 12), mouth, [1.1, -0.02, 0.18], [0.12, 0.12, 0.08], this.mouthGroup);
+        this.upperTeeth = this.makeMesh(new THREE.CapsuleGeometry(0.13, 1.05, 4, 12), teethMaterial, [0, -0.16, 0.13], [1, 1, 0.7], this.mouthGroup);
+        this.upperTeeth.rotation.z = Math.PI / 2;
+
         this.jawGroup = new THREE.Group();
-        this.jawGroup.position.set(0, -1.72, 4.34);
+        this.jawGroup.position.set(0, -1.77, 4.36);
         this.modelRoot.add(this.jawGroup);
-        this.mouthCavity = this.makeMesh(sphere(28, 18), mouth, [0, 0, 0], [1.48, 0.24, 0.18], this.jawGroup);
         this.lowerLip = this.makeMesh(new THREE.TorusGeometry(0.76, 0.13, 10, 28, Math.PI), skin, [0, -0.05, 0.22], [1.45, 0.75, 0.65], this.jawGroup);
         this.lowerLip.rotation.z = Math.PI;
+        this.lowerTeeth = this.makeMesh(new THREE.CapsuleGeometry(0.11, 0.92, 4, 12), teethMaterial, [0, 0.08, 0.12], [1, 1, 0.7], this.jawGroup);
+        this.lowerTeeth.rotation.z = Math.PI / 2;
         this.tongue = this.makeMesh(sphere(20, 12), tongueMaterial, [0, -0.34, 0.16], [0.85, 0.17, 0.11], this.jawGroup);
 
         const box = new THREE.Box3().setFromObject(this.modelRoot);
@@ -170,18 +184,39 @@ export class MonkeyMojiRenderer {
     }
 
     applyExpressions(bs, multipliers) {
-        const jaw = clamp01(Math.max(0, (bs.jawOpen || 0) - 0.012) * 2.5 * multipliers.mouthMultiplier);
+        // MediaPipe reports a small jaw value even at rest. A stronger dead
+        // zone stops the character looking open-mouthed while the user is still.
+        const jaw = clamp01(Math.max(0, (bs.jawOpen || 0) - 0.075) * 1.85 * multipliers.mouthMultiplier);
         const smileL = clamp01((bs.mouthSmileLeft || 0) * multipliers.smileMultiplier);
         const smileR = clamp01((bs.mouthSmileRight || 0) * multipliers.smileMultiplier);
         const smile = (smileL + smileR) * 0.5;
+        const frownL = clamp01(bs.mouthFrownLeft);
+        const frownR = clamp01(bs.mouthFrownRight);
         const pucker = clamp01(Math.max(bs.mouthPucker || 0, bs.mouthFunnel || 0) * 1.5);
         const mouthSide = clamp01(bs.mouthRight) - clamp01(bs.mouthLeft);
-        this.jawGroup.position.y = -1.72 - jaw * 0.78;
+        const width = Math.max(0.64, 1 + smile * 0.18 - pucker * 0.36);
+        this.mouthGroup.position.x = mouthSide * 0.18;
+        this.jawGroup.position.y = -1.77 - jaw * 0.52;
         this.jawGroup.position.x = mouthSide * 0.25;
-        this.mouthCavity.scale.set(1.48 + smile * 0.7 - pucker * 0.65, 0.24 + jaw * 2.5, 0.18 + pucker * 0.35);
-        this.lowerLip.scale.set(1.45 + smile * 0.42 - pucker * 0.55, 0.75 + jaw * 0.45, 0.65);
-        this.tongue.visible = jaw > 0.18;
-        this.tongue.position.y = -0.34 - jaw * 0.13;
+        this.mouthCavity.position.y = -0.1 - jaw * 0.2;
+        this.mouthCavity.scale.set(1.42 * width, 0.16 + jaw * 0.9, 0.16 + pucker * 0.3);
+        this.upperLip.scale.set(1.38 * width, 0.64 + pucker * 0.28, 0.58 + pucker * 0.32);
+        this.lowerLip.scale.set(1.38 * width, 0.64 + jaw * 0.14 + pucker * 0.28, 0.58 + pucker * 0.32);
+        this.upperTeeth.visible = jaw > 0.2 && pucker < 0.68;
+        this.lowerTeeth.visible = jaw > 0.58 && pucker < 0.62;
+        this.upperTeeth.scale.y = width;
+        this.lowerTeeth.scale.y = width * 0.92;
+        this.tongue.visible = jaw > 0.48;
+        this.tongue.position.y = -0.25 - jaw * 0.08;
+        this.tongue.scale.x = 0.85 * width;
+
+        // Each corner follows its own smile/frown score, preserving asymmetry.
+        const leftCornerY = -0.02 + smileL * 0.28 - frownL * 0.22;
+        const rightCornerY = -0.02 + smileR * 0.28 - frownR * 0.22;
+        this.leftMouthCorner.position.set(-1.1 * width, leftCornerY, 0.2 + pucker * 0.25);
+        this.rightMouthCorner.position.set(1.1 * width, rightCornerY, 0.2 + pucker * 0.25);
+        this.upperLip.rotation.z = (smileR - smileL + frownL - frownR) * 0.12;
+        this.lowerLip.rotation.z = Math.PI + (smileR - smileL + frownL - frownR) * 0.1;
 
         const blinkL = clamp01((bs.eyeBlinkLeft || 0) * multipliers.eyeBlinkMultiplier);
         const blinkR = clamp01((bs.eyeBlinkRight || 0) * multipliers.eyeBlinkMultiplier);
