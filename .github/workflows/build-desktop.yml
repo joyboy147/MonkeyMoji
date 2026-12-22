@@ -28,6 +28,67 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build:${{ matrix.target }}
+      - name: Launch packaged Linux app
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x dist/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dist/*.AppImage --no-sandbox --enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --remote-debugging-port=9222 > "$RUNNER_TEMP/monkeymoji.log" 2>&1 &
+          echo "MONKEYMOJI_LOG=$RUNNER_TEMP/monkeymoji.log" >> "$GITHUB_ENV"
+      - name: Install and launch Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist -Filter '*.exe' | Select-Object -First 1
+          $destination = Join-Path $env:RUNNER_TEMP 'MonkeyMoji'
+          $process = Start-Process $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          $exe = Join-Path $destination 'MonkeyMoji.exe'
+          if (!(Test-Path $exe)) { throw "Installed executable missing" }
+          Start-Process $exe -ArgumentList '--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--remote-debugging-port=9222'
+      - name: Verify packaged renderer and camera startup
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const deadline = Date.now() + 60000;
+          let lastResult;
+          while (Date.now() < deadline) {
+            let socket;
+            try {
+              const response = await fetch('http://127.0.0.1:9222/json/list', { signal: AbortSignal.timeout(2000) });
+              const target = (await response.json()).find(item => item.url.endsWith('/index.html'));
+              if (!target) throw new Error('Main window not found');
+              socket = new WebSocket(target.webSocketDebuggerUrl);
+              lastResult = await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('Renderer did not respond')), 2500);
+                socket.addEventListener('error', () => { clearTimeout(timer); reject(new Error('Debugger unavailable')); });
+                socket.addEventListener('open', () => socket.send(JSON.stringify({
+                  id: 1, method: 'Runtime.evaluate', params: { returnByValue: true, expression:
+                    '({ status: document.getElementById("status-text")?.textContent, avatar: window._app?.renderer.isLoaded, video: window._app?.video.videoWidth, mic: window._app?.currentStream?.getAudioTracks().some(t => t.readyState === "live") })'
+                  }
+                })));
+                socket.addEventListener('message', event => {
+                  clearTimeout(timer);
+                  resolve(JSON.parse(event.data).result?.result?.value);
+                });
+              });
+              if (lastResult?.avatar && lastResult.video > 0 && lastResult.mic) break;
+            } catch (error) {
+              console.log(error.message);
+            } finally {
+              socket?.close();
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          console.log(lastResult);
+          assert(lastResult?.avatar && lastResult.video > 0 && lastResult.mic, 'Packaged app did not initialize avatar, camera and microphone');
+          JS
+      - name: Print Linux launch log
+        if: failure() && runner.os == 'Linux'
+        shell: bash
+        run: cat "$RUNNER_TEMP/monkeymoji.log"
       - uses: actions/upload-artifact@v4
         with:
           name: MonkeyMoji-${{ matrix.target }}-x64
