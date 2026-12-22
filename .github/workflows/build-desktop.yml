@@ -2,6 +2,11 @@ name: Build desktop candidates
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the version in package.json after both smoke tests pass
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -94,3 +99,23 @@ jobs:
           name: MonkeyMoji-${{ matrix.target }}-x64
           path: ${{ matrix.artifact }}
           if-no-files-found: error
+  release:
+    if: inputs.publish_release && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: candidates
+      - name: Publish tested installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="v$(node -p 'require("./package.json").version')"
+          gh release create "$version" candidates/MonkeyMoji-linux-x64/*.AppImage candidates/MonkeyMoji-windows-x64/*.exe \
+            --target "$GITHUB_SHA" --title "MonkeyMoji $version" \
+            --notes "Linux and Windows x64 builds passed packaged launch tests with synthetic camera and microphone inputs. OBS recording was not part of these tests."
