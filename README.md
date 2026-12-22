@@ -1,35 +1,40 @@
 # MonkeyMoji
 
-A desktop face-puppeteering application that replaces a detected face with a 3D monkey and transfers head pose, blinking, eye direction, brows, cheeks, jaw, lip and smile expressions in real time.
+MonkeyMoji is a fun side project that turns your webcam feed into a live 3D monkey avatar. The monkey follows your head movement, blinks, and mouth shapes as you talk. It’s built for experimenting with face tracking, making clips, and adding a character to an OBS scene.
 
-## Original character artwork
+## Download
 
-The MonkeyMoji character is generated at runtime from generic Three.js sphere,
-capsule, and torus primitives. The repository does not distribute a third-party
-character mesh, texture set, rig, or extracted application asset. Face tracking
-uses MediaPipe and drives the original procedural character through code.
+Get MonkeyMoji from [GitHub Releases](https://github.com/joyboy147/MonkeyMoji/releases).
 
-## Run the desktop app
+- **Windows x64** — Run the `.exe` installer.
+- **Linux x64** — Make the `.AppImage` executable, then open it.
 
-```bash
-npm install
-npm start
-```
+## What you can do
 
-On Linux, `./start.sh` launches the same desktop application directly.
-The Linux launcher disables Chromium's process sandbox because projects on
-removable/mounted drives generally cannot provide Electron's root-owned SUID
-sandbox helper. MonkeyMoji only loads its bundled local application files.
-
-Allow camera and microphone access when prompted. `app.py` remains available as a browser-based development fallback only.
+- **Fit the avatar to your face** with Auto Fit and adjust its size with Head Scale.
+- **Customize the monkey** with hats, crowns, glasses, a halo, or devil horns.
+- **Choose an output** with Face Overlay, Studio, Green Screen, or Transparent mode.
+- **Record clips with audio**, take PNG snapshots, or apply the overlay to a saved video. MonkeyMoji tracks one face at a time and currently accepts webcam and video input.
 
 ## Use with OBS Studio
 
-1. Start MonkeyMoji and choose **Transparent** (best for compositing) or **Green Screen**.
-2. Click **Open OBS Output**. Keep the main window open; it owns the camera and tracking session.
-3. In OBS, add **Window Capture** and select **MonkeyMoji OBS Output**.
-4. For green screen, add OBS's **Chroma Key** filter. For transparent capture, enable alpha support in the capture method where the platform offers it.
+1. Choose **Green Screen** in MonkeyMoji and click **Open OBS Output**.
+2. In OBS, capture the **MonkeyMoji OBS Output** window and add a **Chroma Key** filter. Keep the main MonkeyMoji window open.
+3. Add your microphone as an **Audio Input Capture** source in OBS.
 
-The OBS window contains only the rendered output, never the controls. Resize it to the stream resolution before capture for the sharpest result.
+Transparent mode can also be used when your capture method supports alpha. The dedicated output window contains only the rendered preview.
 
-Keyboard shortcuts: `H` toggles the main-window controls, `M` cycles modes, `Space` records, and `S` saves a snapshot.
+**Shortcuts** — `Space` starts or stops recording, `S` saves a snapshot, `M` cycles output modes, and `H` toggles the controls.
+
+## Development
+
+MonkeyMoji uses Electron, MediaPipe, and Three.js. Tracking runs locally, and the original monkey is generated in code from 3D primitives.
+
+With Node.js and npm installed, run:
+
+```bash
+npm ci
+npm start
+```
+
+Run `npm run check` for syntax checks. See [IMPROVEMENTS.md](IMPROVEMENTS.md) for the roadmap.
