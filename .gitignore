@@ -23,6 +23,12 @@ release/
 recordings/
 captures/
 *.webm
+*.mp4
+*.mov
+*.mkv
+*.AppImage
+*.exe
+monkeymoji_[0-9]*.png
 *.tmp
 *.log
 
