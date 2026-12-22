@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 600,
     backgroundColor: '#0a0b10', title: 'MonkeyMoji',
-    webPreferences: { contextIsolation: true, nodeIntegration: false }
+    webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(`http://127.0.0.1:${port}/obs-output.html`)) {

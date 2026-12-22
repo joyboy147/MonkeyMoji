@@ -1,0 +1,35 @@
+name: Build desktop candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+            artifact: dist/*.AppImage
+          - os: windows-latest
+            target: windows
+            artifact: dist/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MonkeyMoji-${{ matrix.target }}-x64
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error

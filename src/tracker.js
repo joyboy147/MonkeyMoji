@@ -92,7 +92,7 @@ export class FaceTracker {
             video: {
                 width: resolution === '1080p' ? { ideal: 1920 } : (resolution === '720p' ? { ideal: 1280 } : { ideal: 640 }),
                 height: resolution === '1080p' ? { ideal: 1080 } : (resolution === '720p' ? { ideal: 720 } : { ideal: 480 }),
-                frameRate: { ideal: 60, min: 30 }
+                frameRate: { ideal: 60 }
             }
         };
 
@@ -100,14 +100,23 @@ export class FaceTracker {
             constraints.video.deviceId = { exact: deviceId };
         }
 
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (error) {
+            if (microphoneId || !['NotFoundError', 'NotReadableError', 'NotAllowedError'].includes(error.name)) throw error;
+            stream = await navigator.mediaDevices.getUserMedia({ ...constraints, audio: false });
+        }
+        this.video.removeAttribute('src');
+        this.video.loop = false;
+        this.video.muted = true;
         this.video.srcObject = stream;
-        await new Promise((resolve) => {
-            this.video.onloadedmetadata = () => {
-                this.video.play();
-                resolve();
-            };
-        });
+        try {
+            await this.video.play();
+        } catch (error) {
+            this.stop();
+            throw error;
+        }
         this.isRunning = true;
         this.lastVideoTime = -1;
         const generation = ++this.loopGeneration;

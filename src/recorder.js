@@ -12,6 +12,7 @@ export class VideoRecorder {
         this.timerInterval = null;
         this.onTimerUpdate = null;
         this.onRecordingComplete = null;
+        this.onRecordingError = null;
     }
 
     setAudioStream(audioStream) {
@@ -22,8 +23,18 @@ export class VideoRecorder {
         if (this.isRecording) return;
         this.recordedChunks = [];
 
-        // 60 FPS Canvas Stream
-        const canvasStream = this.canvas.captureStream(60);
+        // Copy rendered frames into a dedicated 2D surface. This keeps a
+        // stable encoder input even when the WebGL preview is resized.
+        const captureCanvas = document.createElement('canvas');
+        captureCanvas.width = this.canvas.width;
+        captureCanvas.height = this.canvas.height;
+        const context = captureCanvas.getContext('2d');
+        const copyFrame = () => {
+            context.clearRect(0, 0, captureCanvas.width, captureCanvas.height);
+            context.drawImage(this.canvas, 0, 0, captureCanvas.width, captureCanvas.height);
+        };
+        const canvasStream = captureCanvas.captureStream(30);
+        copyFrame();
         const tracks = [...canvasStream.getVideoTracks()];
 
         if (this.audioStream) {
@@ -37,8 +48,8 @@ export class VideoRecorder {
 
         // Pick best supported MIME type
         const mimeTypes = [
-            'video/webm;codecs=vp9,opus',
             'video/webm;codecs=vp8,opus',
+            'video/webm;codecs=vp9,opus',
             'video/webm;codecs=h264,opus',
             'video/webm',
             'video/mp4'
@@ -66,9 +77,15 @@ export class VideoRecorder {
         };
 
         this.mediaRecorder.onstop = () => {
+            cancelAnimationFrame(frame);
+            canvasStream.getVideoTracks().forEach(track => track.stop());
             clearInterval(this.timerInterval);
             this.isRecording = false;
             const blob = new Blob(this.recordedChunks, { type: selectedMime });
+            if (!blob.size) {
+                this.onRecordingError?.('Recording produced no data. Check that the preview is active and try again.');
+                return;
+            }
             const url = URL.createObjectURL(blob);
             if (this.onRecordingComplete) {
                 this.onRecordingComplete({
@@ -80,7 +97,13 @@ export class VideoRecorder {
             }
         };
 
-        this.mediaRecorder.start(250); // Collect data chunks every 250ms
+        this.mediaRecorder.start(250);
+        let frame;
+        const capture = () => {
+            copyFrame();
+            frame = requestAnimationFrame(capture);
+        };
+        capture();
         this.isRecording = true;
         this.startTime = Date.now();
 

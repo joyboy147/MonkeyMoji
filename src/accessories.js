@@ -64,6 +64,22 @@ export function createHeadwear(style) {
                     Math.sin(angle) * r, 4.55 + height * t, Math.cos(angle) * r);
             }
         }
+    } else if (style === 'halo') {
+        const gold = new THREE.MeshStandardMaterial({ color: 0xffd45b, emissive: 0x8b5200, emissiveIntensity: 0.65 });
+        mesh(group, new THREE.TorusGeometry(2.15, 0.19, 16, 64), gold, 0, 6.3, 0).rotation.x = Math.PI / 2;
+    } else if (style === 'horns') {
+        const crimson = material(0x9e2036);
+        for (const side of [-1, 1]) {
+            const horn = new THREE.ConeGeometry(0.7, 2.05, 32, 16);
+            const vertices = horn.attributes.position;
+            for (let i = 0; i < vertices.count; i++) {
+                const t = vertices.getY(i) / 2.05 + 0.5;
+                vertices.setX(i, vertices.getX(i) + side * (0.55 * t - 1.35 * t * t));
+                vertices.setZ(i, vertices.getZ(i) + 0.45 * t * t);
+            }
+            horn.computeVertexNormals();
+            mesh(group, horn, crimson, side * 2.05, 5.0, 0.65);
+        }
     } else if (style === 'wukong') {
         const gold = material(0xffbd32, 0.48);
         const bandPoints = Array.from({ length: 64 }, (_, i) => {
@@ -85,6 +101,8 @@ export function createHeadwear(style) {
             mesh(group, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 48, 0.15, 12),
                 gold, 0, 0, 0);
         }
+        group.scale.setScalar(0.61);
+        group.position.y = 2.75;
     } else if (style === 'crown') {
         const gold = material(0xffba26, 0.42);
         const jewel = material(0xbf214e);

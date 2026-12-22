@@ -33,6 +33,7 @@ class MonkeyMojiApp {
         this.tracker = new FaceTracker();
         this.renderer = new MonkeyMojiRenderer(this.canvas, this.video);
         this.recorder = new VideoRecorder(this.canvas);
+        this.recorder.onRecordingError = (message) => this.setStatus(message, 'error');
 
         // State Settings
         this.settings = {
@@ -79,7 +80,6 @@ class MonkeyMojiApp {
             await this.startCamera();
             await this.populateMediaDevices();
 
-            this.setStatus('Ready • Face Tracking Active', 'ready');
             this.startRenderLoop();
         } catch (err) {
             console.error('Initialization error:', err);
@@ -127,10 +127,14 @@ class MonkeyMojiApp {
         try {
             this.isFileMode = false;
             this.currentStream = await this.tracker.startCamera(deviceId, this.settings.resolution, microphoneId);
+            if (this.videoFileUrl) URL.revokeObjectURL(this.videoFileUrl);
+            this.videoFileUrl = null;
             this.renderer.setVideoSource(this.video);
             this.recorder.setAudioStream(this.currentStream);
             this.setupAudioMeter(this.currentStream);
             this.onWindowResize();
+            this.setStatus(this.currentStream.getAudioTracks().length
+                ? 'Ready • Face Tracking Active' : 'Camera ready • No microphone', 'ready');
         } catch (err) {
             console.error('Failed to start camera:', err);
             this.setStatus('Camera permission denied or camera not found.', 'error');
@@ -138,6 +142,11 @@ class MonkeyMojiApp {
     }
 
     setupAudioMeter(stream) {
+        const previous = this.audioContext;
+        this.audioContext = null;
+        previous?.close().catch(console.warn);
+        if (this.audioMeterElement) this.audioMeterElement.style.width = '0%';
+        if (!stream) return;
         try {
             if (!this.audioMeterElement) return;
             const audioTracks = stream.getAudioTracks();
@@ -145,6 +154,7 @@ class MonkeyMojiApp {
 
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             this.audioContext = new AudioCtx();
+            const context = this.audioContext;
             const source = this.audioContext.createMediaStreamSource(stream);
             const analyser = this.audioContext.createAnalyser();
             analyser.fftSize = 64;
@@ -152,7 +162,7 @@ class MonkeyMojiApp {
 
             const dataArray = new Uint8Array(analyser.frequencyBinCount);
             const updateMeter = () => {
-                if (!this.audioContext) return;
+                if (this.audioContext !== context) return;
                 analyser.getByteFrequencyData(dataArray);
                 let sum = 0;
                 for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
@@ -422,18 +432,36 @@ class MonkeyMojiApp {
     }
 
     async loadVideoFile(file) {
+        if (this.recorder.isRecording) {
+            this.setStatus('Stop recording before opening another video.', 'error');
+            return;
+        }
         this.tracker.stop();
+        this.recorder.setAudioStream(null);
+        this.setupAudioMeter(null);
         this.isFileMode = true;
+        if (this.videoFileUrl) URL.revokeObjectURL(this.videoFileUrl);
         const url = URL.createObjectURL(file);
+        this.videoFileUrl = url;
         this.video.srcObject = null;
         this.video.src = url;
         this.video.loop = true;
         this.video.muted = false;
-        await this.video.play();
+        try {
+            await this.video.play();
+            const capture = this.video.captureStream?.();
+            this.recorder.setAudioStream(capture ?? null);
+        } catch (error) {
+            URL.revokeObjectURL(url);
+            this.videoFileUrl = null;
+            this.setStatus('Could not play this video. Try a supported MP4 or WebM file.', 'error');
+            return;
+        }
 
         this.renderer.setVideoSource(this.video);
         this.tracker.video = this.video;
         this.tracker.isRunning = true;
+        this.tracker.lastVideoTime = -1;
         const generation = ++this.tracker.loopGeneration;
         this.tracker.loop(generation);
         this.setStatus(`Processing video: ${file.name}`, 'ready');

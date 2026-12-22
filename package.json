@@ -6,7 +6,15 @@
   "scripts": {
     "start": "electron --no-sandbox .",
     "app": "electron --no-sandbox .",
+    "build:linux": "electron-builder --linux AppImage --x64 --publish never",
+    "build:windows": "electron-builder --win nsis --x64 --publish never",
     "check": "node --check electron-main.cjs && node --check src/tracker.js && node --check src/app.js && node --check src/monkeymoji.js && node --check src/obs-output.js"
+  },
+  "build": {
+    "appId": "com.monkeymoji.desktop",
+    "productName": "MonkeyMoji",
+    "files": ["electron-main.cjs", "index.html", "obs-output.html", "style.css", "src/**", "assets/**", "models/**"],
+    "linux": { "category": "Utility" }
   },
   "keywords": [],
   "author": "",
@@ -14,7 +22,10 @@
   "type": "module",
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.0",
-    "three": "^0.187.0",
-    "electron": "^39.2.0"
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "electron": "^39.2.0",
+    "electron-builder": "^26.18.0"
   }
 }
