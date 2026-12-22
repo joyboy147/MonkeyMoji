@@ -1,5 +1,6 @@
 /** Original procedural MonkeyMoji character built from Three.js primitives. */
 import * as THREE from 'three';
+import { createEyewear, createHeadwear } from './accessories.js';
 import { measureLipGap, solveMouthAperture } from './mouth-tracking.js';
 
 const clamp01 = (value) => Math.max(0, Math.min(1, value || 0));
@@ -150,10 +151,25 @@ export class MonkeyMojiRenderer {
         const center = box.getCenter(new THREE.Vector3());
         box.getSize(this.modelSize);
         this.modelRoot.position.sub(center);
+        this.accessories = {
+            headwear: new Map(),
+            eyewear: new Map()
+        };
         this.isLoaded = true;
         this.onWindowResize();
         console.log('Original procedural MonkeyMoji character created');
         return this.avatar;
+    }
+
+    setAccessory(category, style) {
+        const options = this.accessories?.[category];
+        if (!options) return;
+        if (style !== 'none' && !options.has(style)) {
+            const group = category === 'headwear' ? createHeadwear(style) : createEyewear(style);
+            options.set(style, group);
+            this.modelRoot.add(group);
+        }
+        for (const [name, group] of options) group.visible = name === style;
     }
 
     onWindowResize() {
@@ -184,7 +200,7 @@ export class MonkeyMojiRenderer {
         else this.scene.background = null;
     }
 
-    fitHeadOverlay(position, rotation, depth, visibleWidth, visibleHeight) {
+    fitHeadOverlay(position, rotation, depth, visibleWidth, visibleHeight, coverageScale, offsetX, offsetY) {
         // Landmarks describe the face, so allow extra space above the brow
         // for the upper head and a smaller margin below the chin.
         const turn = Math.sin(THREE.MathUtils.clamp(rotation.yaw, -Math.PI / 2, Math.PI / 2));
@@ -192,10 +208,12 @@ export class MonkeyMojiRenderer {
         const sideMargin = this.fitSpan.width * (0.08 + 0.38 * Math.abs(turn));
         const topMargin = this.fitSpan.height * (0.34 + 0.95 * bend);
         const bottomMargin = this.fitSpan.height * 0.08;
-        const targetWidth = Math.min(1, this.fitSpan.width + 2 * sideMargin);
-        const targetHeight = Math.min(1.15, this.fitSpan.height + topMargin + bottomMargin);
-        const targetX = (position.x + this.fitSpan.width * turn * 0.22) * 2 - 1;
-        const targetY = 1 - (position.y - (topMargin - bottomMargin) / 2) * 2;
+        const targetWidth = Math.min(1, this.fitSpan.width + 2 * sideMargin) * coverageScale
+            + 2 * Math.abs(offsetX) / visibleWidth;
+        const targetHeight = Math.min(1.15, this.fitSpan.height + topMargin + bottomMargin) * coverageScale
+            + 2 * Math.abs(offsetY) / visibleHeight;
+        const targetX = (position.x + this.fitSpan.width * turn * 0.22) * 2 - 1 + 2 * offsetX / visibleWidth;
+        const targetY = 1 - (position.y - (topMargin - bottomMargin) / 2) * 2 + 2 * offsetY / visibleHeight;
         this.avatar.position.set(targetX * visibleWidth / 2, targetY * visibleHeight / 2, depth);
         this.avatar.scale.setScalar(Math.max(targetWidth * visibleWidth / 9, targetHeight * visibleHeight / 10));
 
@@ -231,16 +249,20 @@ export class MonkeyMojiRenderer {
         this.avatar.rotation.set(-rotation.pitch * factor, -rotation.yaw * factor, -rotation.roll * factor);
         if (this.mode === 'overlay') {
             const autoFit = settings.autoFit !== false && Number.isFinite(faceHeight) && faceHeight > 0;
-            this.fitSpan = autoFit ? {
+            const hasBounds = Number.isFinite(faceHeight) && faceHeight > 0 && Number.isFinite(faceWidth) && faceWidth > 0;
+            this.fitSpan = hasBounds ? {
                 width: THREE.MathUtils.lerp(this.fitSpan?.width ?? faceWidth, faceWidth, 0.32),
                 height: THREE.MathUtils.lerp(this.fitSpan?.height ?? faceHeight, faceHeight, 0.32)
             } : null;
-            const depth = autoFit ? THREE.MathUtils.clamp((this.fitSpan.height - 0.32) * 45, -16, 16) : depthOffsetZ;
+            const depth = autoFit && this.fitSpan ? THREE.MathUtils.clamp((this.fitSpan.height - 0.32) * 45, -16, 16) : depthOffsetZ;
             const distance = Math.max(1, this.camera.position.z - depth);
             const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * distance;
             const visibleWidth = visibleHeight * this.camera.aspect;
-            if (autoFit) {
-                this.fitHeadOverlay(position, rotation, depth, visibleWidth, visibleHeight);
+            if (this.fitSpan) {
+                const offsetX = autoFit ? 0 : neckOffsetX;
+                const offsetY = autoFit ? 0 : neckOffsetY;
+                const coverageScale = Math.max(1, headScale / 1.28);
+                this.fitHeadOverlay(position, rotation, depth, visibleWidth, visibleHeight, coverageScale, offsetX, offsetY);
             } else {
                 this.avatar.position.set((position.x - 0.5) * visibleWidth + neckOffsetX, -(position.y - 0.5) * visibleHeight + neckOffsetY, depth);
                 this.avatar.scale.setScalar(faceWidth * visibleWidth * headScale * 1.08 / this.modelSize.x);

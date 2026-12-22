@@ -66,6 +66,9 @@ class MonkeyMojiApp {
         try {
             // Load 3D model
             await this.renderer.load();
+            for (const category of ['headwear', 'eyewear']) {
+                this.renderer.setAccessory(category, document.getElementById(category + '-select').value);
+            }
 
             // Initialize MediaPipe tracker
             await this.tracker.init(this.video);
@@ -203,6 +206,10 @@ class MonkeyMojiApp {
     }
 
     bindEvents() {
+        for (const category of ['headwear', 'eyewear']) {
+            const select = document.getElementById(category + '-select');
+            select.addEventListener('change', () => this.renderer.setAccessory(category, select.value));
+        }
         // Mode Switcher Tabs
         document.querySelectorAll('.mode-tab').forEach(tab => {
             tab.addEventListener('click', (e) => {

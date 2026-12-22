@@ -101,6 +101,27 @@
         </div>
 
         <div class="sidebar-content">
+            <section class="control-group">
+                <div class="group-title">Accessories</div>
+                <label for="headwear-select">Headwear</label>
+                <select id="headwear-select">
+                    <option value="none">None</option>
+                    <option value="hat">Top hat</option>
+                    <option value="cap">Everyday cap</option>
+                    <option value="christmas">Christmas hat</option>
+                    <option value="birthday">Birthday party hat</option>
+                    <option value="crown">Crown</option>
+                    <option value="wukong">Sun Wukong circlet</option>
+                </select>
+                <label for="eyewear-select">Eyewear</label>
+                <select id="eyewear-select">
+                    <option value="none">None</option>
+                    <option value="glasses">Regular glasses</option>
+                    <option value="sunglasses">Sunglasses</option>
+                    <option value="stars">Star party glasses</option>
+                    <option value="hearts">Heart party glasses</option>
+                </select>
+            </section>
             <!-- 1. Face Alignment -->
             <section class="control-group">
                 <div class="group-title">MonkeyMoji Fit & Position</div>
@@ -108,7 +129,7 @@
                     <input type="checkbox" id="check-auto-fit" checked>
                     <span>Auto Fit in Face Overlay</span>
                 </label>
-                <small>Follows your head and adjusts size as you move. Turn off for manual overlay controls.</small>
+                <small>Raise Head Scale above 1.28 for a larger overlay. Turn off Auto Fit to adjust position and depth manually.</small>
                 <div class="slider-item">
                     <div class="slider-label-row">
                         <span>Head Scale</span>
