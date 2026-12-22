@@ -36,5 +36,3 @@ With Node.js and npm installed, run:
 npm ci
 npm start
 ```
-
-Run `npm run check` for syntax checks. See [IMPROVEMENTS.md](IMPROVEMENTS.md) for the roadmap.
