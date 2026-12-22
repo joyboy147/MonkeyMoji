@@ -1,5 +1,6 @@
 /** Original procedural MonkeyMoji character built from Three.js primitives. */
 import * as THREE from 'three';
+import { measureLipGap, solveMouthAperture } from './mouth-tracking.js';
 
 const clamp01 = (value) => Math.max(0, Math.min(1, value || 0));
 
@@ -54,13 +55,26 @@ export class MonkeyMojiRenderer {
         return mesh;
     }
 
-    setLipSegment(mesh, x1, y1, x2, y2, z, thickness = 1) {
-        const dx = x2 - x1;
-        const dy = y2 - y1;
-        const length = Math.hypot(dx, dy);
-        mesh.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, z);
-        mesh.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
-        mesh.scale.set(thickness, Math.max(0.25, length / 0.78), 0.72 + thickness * 0.15);
+    updateMouthSurface(leftX, rightX, centerX, leftY, rightY, upper, lower, forward) {
+        const vertices = this.mouthCavity.geometry.attributes.position;
+        for (let i = 0; i <= 24; i++) {
+            const t = i / 24;
+            const curve = Math.sin(Math.PI * t);
+            const x = THREE.MathUtils.lerp(leftX, rightX, t) + centerX * curve;
+            const corner = THREE.MathUtils.lerp(leftY, rightY, t);
+            // Follow the muzzle surface so the mouth stays attached in profile.
+            const top = THREE.MathUtils.lerp(corner, upper, curve);
+            const bottom = THREE.MathUtils.lerp(corner, lower, curve);
+            const surface = (y) => {
+                const nx = (x + this.mouthGroup.position.x) / this.muzzle.scale.x;
+                const ny = (y + this.mouthGroup.position.y - this.muzzle.position.y) / this.muzzle.scale.y;
+                return this.muzzle.position.z - this.mouthGroup.position.z
+                    + this.muzzle.scale.z * Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) + forward;
+            };
+            vertices.setXYZ(i * 2, x, top, surface(top));
+            vertices.setXYZ(i * 2 + 1, x, bottom, surface(bottom));
+        }
+        vertices.needsUpdate = true;
     }
 
     async load() {
@@ -72,8 +86,7 @@ export class MonkeyMojiRenderer {
         const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xfff9e9, roughness: 0.25 });
         const iris = new THREE.MeshStandardMaterial({ color: 0x3b2415, roughness: 0.28 });
         const black = new THREE.MeshStandardMaterial({ color: 0x080604, roughness: 0.18 });
-        const mouth = new THREE.MeshStandardMaterial({ color: 0x3a1011, roughness: 0.7 });
-        const lipMaterial = new THREE.MeshStandardMaterial({ color: 0x6f302b, roughness: 0.78 });
+        const mouth = new THREE.MeshBasicMaterial({ color: 0x381716, side: THREE.DoubleSide });
         const tongueMaterial = new THREE.MeshStandardMaterial({ color: 0xd95d67, roughness: 0.75 });
         const teethMaterial = new THREE.MeshStandardMaterial({ color: 0xfff7dc, roughness: 0.38 });
         const sphere = (w = 32, h = 24) => new THREE.SphereGeometry(1, w, h);
@@ -108,23 +121,21 @@ export class MonkeyMojiRenderer {
         this.leftBrow.rotation.z = Math.PI / 2;
         this.rightBrow.rotation.z = Math.PI / 2;
         this.muzzle = this.makeMesh(sphere(), skin, [0, -1.35, 3.82], [2.45, 1.85, 0.88]);
-        this.nose = this.makeMesh(sphere(24, 16), dark, [0, -0.25, 4.62], [0.8, 0.55, 0.38]);
-        this.makeMesh(sphere(12, 8), black, [-0.27, -0.28, 4.94], [0.12, 0.1, 0.06]);
-        this.makeMesh(sphere(12, 8), black, [0.27, -0.28, 4.94], [0.12, 0.1, 0.06]);
+        const noseMaterial = new THREE.MeshStandardMaterial({ color: 0xa85e40, roughness: 0.9 });
+        this.makeMesh(sphere(24, 16), noseMaterial, [0, -0.42, 4.45], [0.43, 0.28, 0.21]);
 
         // The upper mouth remains anchored while only the lower jaw moves.
         // This produces much more natural speech than translating one mouth mesh.
         this.mouthGroup = new THREE.Group();
         this.mouthGroup.position.set(0, -1.72, 4.34);
         this.modelRoot.add(this.mouthGroup);
-        this.mouthCavity = this.makeMesh(sphere(28, 18), mouth, [0, -0.12, 0], [1.48, 0.24, 0.18], this.mouthGroup);
-        const lipGeometry = new THREE.CapsuleGeometry(0.115, 0.55, 5, 14);
-        this.upperLipLeft = this.makeMesh(lipGeometry, lipMaterial, [-0.52, 0.04, 0.22], [1, 1, 0.85], this.mouthGroup);
-        this.upperLipRight = this.makeMesh(lipGeometry, lipMaterial, [0.52, 0.04, 0.22], [1, 1, 0.85], this.mouthGroup);
-        this.lowerLipLeft = this.makeMesh(lipGeometry, lipMaterial, [-0.52, -0.08, 0.23], [1.05, 1, 0.9], this.mouthGroup);
-        this.lowerLipRight = this.makeMesh(lipGeometry, lipMaterial, [0.52, -0.08, 0.23], [1.05, 1, 0.9], this.mouthGroup);
-        this.leftMouthCorner = this.makeMesh(sphere(16, 12), mouth, [-1.1, -0.02, 0.18], [0.12, 0.12, 0.08], this.mouthGroup);
-        this.rightMouthCorner = this.makeMesh(sphere(16, 12), mouth, [1.1, -0.02, 0.18], [0.12, 0.12, 0.08], this.mouthGroup);
+        const mouthGeometry = new THREE.BufferGeometry();
+        mouthGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(50 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        const indices = [];
+        for (let i = 0; i < 48; i += 2) indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+        mouthGeometry.setIndex(indices);
+        this.mouthCavity = this.makeMesh(mouthGeometry, mouth, [0, 0, 0], [1, 1, 1], this.mouthGroup);
+        this.mouthCavity.frustumCulled = false;
         this.upperTeeth = this.makeMesh(new THREE.CapsuleGeometry(0.13, 1.05, 4, 12), teethMaterial, [0, -0.16, 0.13], [1, 1, 0.7], this.mouthGroup);
         this.upperTeeth.rotation.z = Math.PI / 2;
 
@@ -173,30 +184,81 @@ export class MonkeyMojiRenderer {
         else this.scene.background = null;
     }
 
+    fitHeadOverlay(position, rotation, depth, visibleWidth, visibleHeight) {
+        // Landmarks describe the face, so allow extra space above the brow
+        // for the upper head and a smaller margin below the chin.
+        const turn = Math.sin(THREE.MathUtils.clamp(rotation.yaw, -Math.PI / 2, Math.PI / 2));
+        const bend = Math.max(0, -Math.sin(rotation.pitch));
+        const sideMargin = this.fitSpan.width * (0.08 + 0.38 * Math.abs(turn));
+        const topMargin = this.fitSpan.height * (0.34 + 0.95 * bend);
+        const bottomMargin = this.fitSpan.height * 0.08;
+        const targetWidth = Math.min(1, this.fitSpan.width + 2 * sideMargin);
+        const targetHeight = Math.min(1.15, this.fitSpan.height + topMargin + bottomMargin);
+        const targetX = (position.x + this.fitSpan.width * turn * 0.22) * 2 - 1;
+        const targetY = 1 - (position.y - (topMargin - bottomMargin) / 2) * 2;
+        this.avatar.position.set(targetX * visibleWidth / 2, targetY * visibleHeight / 2, depth);
+        this.avatar.scale.setScalar(Math.max(targetWidth * visibleWidth / 9, targetHeight * visibleHeight / 10));
+
+        // Measure the actual, rotated head in screen space. Ears don't count
+        // toward face coverage, and perspective shifts the projected center.
+        const vertices = this.head.geometry.attributes.position;
+        const point = new THREE.Vector3();
+        this.camera.updateMatrixWorld();
+        for (let pass = 0; pass < 3; pass++) {
+            this.avatar.updateMatrixWorld(true);
+            let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+            for (let i = 0; i < vertices.count; i += 2) {
+                point.fromBufferAttribute(vertices, i).applyMatrix4(this.head.matrixWorld).project(this.camera);
+                left = Math.min(left, point.x);
+                right = Math.max(right, point.x);
+                bottom = Math.min(bottom, point.y);
+                top = Math.max(top, point.y);
+            }
+            this.avatar.position.x += (targetX - (left + right) / 2) * visibleWidth / 2;
+            this.avatar.position.y += (targetY - (bottom + top) / 2) * visibleHeight / 2;
+            this.avatar.scale.multiplyScalar(Math.max(2 * targetWidth / (right - left), 2 * targetHeight / (top - bottom)));
+        }
+    }
+
     updateTracking(data, settings) {
-        if (!this.isLoaded || !data?.detected) return;
-        const { position, rotation, faceWidth, blendshapes } = data;
+        if (!this.isLoaded || !data?.detected) {
+            this.fitSpan = null;
+            return;
+        }
+        const { position, rotation, faceWidth, faceHeight, blendshapes } = data;
         const { headScale = 1.25, neckOffsetY = 0, neckOffsetX = 0, depthOffsetZ = 0, mouthMultiplier = 1.4, smileMultiplier = 1.3, eyeBlinkMultiplier = 1.1, browMultiplier = 1.2, earPhysics = true, rotMultiplier = 1 } = settings;
+        const factor = this.mode === 'overlay' ? rotMultiplier : rotMultiplier * 0.9;
+        this.avatar.rotation.set(-rotation.pitch * factor, -rotation.yaw * factor, -rotation.roll * factor);
         if (this.mode === 'overlay') {
-            const distance = Math.max(1, this.camera.position.z - depthOffsetZ);
+            const autoFit = settings.autoFit !== false && Number.isFinite(faceHeight) && faceHeight > 0;
+            this.fitSpan = autoFit ? {
+                width: THREE.MathUtils.lerp(this.fitSpan?.width ?? faceWidth, faceWidth, 0.32),
+                height: THREE.MathUtils.lerp(this.fitSpan?.height ?? faceHeight, faceHeight, 0.32)
+            } : null;
+            const depth = autoFit ? THREE.MathUtils.clamp((this.fitSpan.height - 0.32) * 45, -16, 16) : depthOffsetZ;
+            const distance = Math.max(1, this.camera.position.z - depth);
             const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * distance;
             const visibleWidth = visibleHeight * this.camera.aspect;
-            this.avatar.position.set((position.x - 0.5) * visibleWidth + neckOffsetX, -(position.y - 0.5) * visibleHeight + neckOffsetY, depthOffsetZ);
-            this.avatar.scale.setScalar((faceWidth * visibleWidth * headScale * 1.08) / Math.max(0.001, this.modelSize.x));
+            if (autoFit) {
+                this.fitHeadOverlay(position, rotation, depth, visibleWidth, visibleHeight);
+            } else {
+                this.avatar.position.set((position.x - 0.5) * visibleWidth + neckOffsetX, -(position.y - 0.5) * visibleHeight + neckOffsetY, depth);
+                this.avatar.scale.setScalar(faceWidth * visibleWidth * headScale * 1.08 / this.modelSize.x);
+            }
         } else {
             this.avatar.position.set(0, neckOffsetY * 0.5, depthOffsetZ);
             const distance = Math.max(1, this.camera.position.z - depthOffsetZ);
             const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * distance;
             this.avatar.scale.setScalar((visibleHeight * 0.62 * headScale) / this.modelSize.y);
         }
-        const factor = this.mode === 'overlay' ? rotMultiplier : rotMultiplier * 0.9;
-        this.avatar.rotation.set(-rotation.pitch * factor, -rotation.yaw * factor, -rotation.roll * factor);
-        this.applyExpressions(blendshapes || {}, { mouthMultiplier, smileMultiplier, eyeBlinkMultiplier, browMultiplier });
+        const aspect = this.video?.videoWidth / this.video?.videoHeight;
+        const gap = measureLipGap(data.landmarks, Number.isFinite(aspect) && aspect > 0 ? aspect : 1);
         if (earPhysics) this.updateEarPhysics(rotation.yaw, rotation.roll);
+        return this.applyExpressions(blendshapes || {}, { mouthMultiplier, smileMultiplier, eyeBlinkMultiplier, browMultiplier }, gap);
     }
 
-    applyExpressions(bs, multipliers) {
-        const jaw = clamp01(Math.max(0, (bs.jawOpen || 0) - 0.055) * 2.05 * multipliers.mouthMultiplier);
+    applyExpressions(bs, multipliers, gap) {
+        const jaw = clamp01(bs.jawOpen);
         const close = clamp01(bs.mouthClose);
         const smileL = clamp01((bs.mouthSmileLeft || 0) * multipliers.smileMultiplier);
         const smileR = clamp01((bs.mouthSmileRight || 0) * multipliers.smileMultiplier);
@@ -218,43 +280,40 @@ export class MonkeyMojiRenderer {
         const lowerDownR = clamp01(bs.mouthLowerDownRight);
         const tongueOut = clamp01(bs.tongueOut);
         const mouthSide = clamp01(bs.mouthRight) - clamp01(bs.mouthLeft);
-        const aperture = clamp01(jaw * (1 - close * 0.68) + funnel * 0.22 + (lowerDownL + lowerDownR) * 0.08 - press * 0.28);
+        const aperture = solveMouthAperture(gap, jaw, close, multipliers.mouthMultiplier);
         const widthL = Math.max(0.56, 1 + smileL * 0.18 + stretchL * 0.22 - pucker * 0.4 - funnel * 0.25);
         const widthR = Math.max(0.56, 1 + smileR * 0.18 + stretchR * 0.22 - pucker * 0.4 - funnel * 0.25);
         const leftX = -1.08 * widthL;
         const rightX = 1.08 * widthR;
         const centerX = mouthSide * 0.16;
-        const lipForward = 0.22 + pucker * 0.34 + funnel * 0.18;
         const upperCenterY = 0.08 + shrugUpper * 0.16 + (upperUpL + upperUpR) * 0.07 - rollUpper * 0.08;
-        const lowerCenterY = -0.08 - aperture * 0.72 - shrugLower * 0.08 + rollLower * 0.08;
+        const lowerCenterY = upperCenterY - 0.04 * (1 - press * 0.6)
+            - aperture * (0.92 + shrugLower * 0.08 - rollLower * 0.08);
         const leftCornerY = -0.02 + smileL * 0.3 - frownL * 0.24;
         const rightCornerY = -0.02 + smileR * 0.3 - frownR * 0.24;
-        const lipThickness = Math.max(0.55, 1 + funnel * 0.28 + pucker * 0.38 - press * 0.35 - (rollUpper + rollLower) * 0.12);
 
         this.mouthGroup.position.x = mouthSide * 0.18;
-        this.jawGroup.position.y = -1.77 - aperture * 0.55;
+        this.jawGroup.position.y = this.mouthGroup.position.y + lowerCenterY;
         this.jawGroup.position.x = mouthSide * 0.25;
-        this.mouthCavity.position.set(centerX, (upperCenterY + lowerCenterY) * 0.5, 0.02 + funnel * 0.08);
-        this.mouthCavity.scale.set(Math.max(0.58, (rightX - leftX) * 0.64), 0.12 + aperture * 0.82, 0.15 + pucker * 0.28);
+        this.updateMouthSurface(leftX, rightX, centerX, leftCornerY, rightCornerY,
+            upperCenterY, lowerCenterY, 0.035 + pucker * 0.09 + funnel * 0.04);
 
-        this.setLipSegment(this.upperLipLeft, leftX, leftCornerY, centerX, upperCenterY + upperUpL * 0.08, lipForward, lipThickness);
-        this.setLipSegment(this.upperLipRight, centerX, upperCenterY + upperUpR * 0.08, rightX, rightCornerY, lipForward, lipThickness);
-        this.setLipSegment(this.lowerLipLeft, leftX, leftCornerY, centerX, lowerCenterY - lowerDownL * 0.12, lipForward + 0.015, lipThickness * 1.06);
-        this.setLipSegment(this.lowerLipRight, centerX, lowerCenterY - lowerDownR * 0.12, rightX, rightCornerY, lipForward + 0.015, lipThickness * 1.06);
-        this.leftMouthCorner.position.set(leftX, leftCornerY, lipForward);
-        this.rightMouthCorner.position.set(rightX, rightCornerY, lipForward);
-
-        this.upperTeeth.visible = aperture > 0.16 && close < 0.72 && pucker < 0.7;
-        this.lowerTeeth.visible = aperture > 0.5 && close < 0.55 && pucker < 0.62;
+        const upperExposure = clamp01((aperture - 0.16) * 3.5) * (1 - pucker);
+        const lowerExposure = clamp01((aperture - 0.42) * 2.5) * (1 - pucker);
+        this.upperTeeth.visible = upperExposure > 0.01;
+        this.lowerTeeth.visible = lowerExposure > 0.01;
+        this.upperTeeth.scale.x = upperExposure;
+        this.lowerTeeth.scale.x = lowerExposure;
         const teethWidth = Math.max(0.62, (widthL + widthR) * 0.5 - pucker * 0.22);
         this.upperTeeth.scale.y = teethWidth;
         this.lowerTeeth.scale.y = teethWidth * 0.9;
-        this.upperTeeth.position.set(centerX, upperCenterY - 0.19, 0.12);
+        this.upperTeeth.position.set(centerX, upperCenterY - 0.13, 0.42);
         this.lowerTeeth.position.y = 0.08 + lowerDownL * 0.04 + lowerDownR * 0.04;
+        this.lowerTeeth.position.z = 0.37;
 
-        this.tongue.visible = aperture > 0.42 || tongueOut > 0.08;
-        this.tongue.position.set(centerX * 0.5, -0.23 - aperture * 0.06 - tongueOut * 0.22, 0.16 + tongueOut * 0.72);
-        this.tongue.scale.set(0.76 + tongueOut * 0.2, 0.15 + tongueOut * 0.24, 0.1 + tongueOut * 0.08);
+        this.tongue.visible = aperture > 0.12 && tongueOut > 0.12;
+        this.tongue.position.set(centerX * 0.5, 0.12 - tongueOut * 0.18, 0.12 + tongueOut * 0.52);
+        this.tongue.scale.set(0.54 + tongueOut * 0.18, 0.09 + tongueOut * 0.16, 0.1 + tongueOut * 0.08);
         this.tongue.rotation.x = -tongueOut * 0.45;
 
         const blinkL = clamp01((bs.eyeBlinkLeft || 0) * multipliers.eyeBlinkMultiplier);
@@ -282,6 +341,7 @@ export class MonkeyMojiRenderer {
         this.leftBrow.rotation.z = Math.PI / 2 - innerUp * 0.18 + downL * 0.22;
         this.rightBrow.rotation.z = Math.PI / 2 + innerUp * 0.18 - downR * 0.22;
         this.muzzle.scale.x = 2.45 + clamp01(bs.cheekPuff) * 0.28 + smile * 0.15;
+        return aperture;
     }
 
     updateEarPhysics(yaw, roll) {

@@ -104,6 +104,11 @@
             <!-- 1. Face Alignment -->
             <section class="control-group">
                 <div class="group-title">MonkeyMoji Fit & Position</div>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="check-auto-fit" checked>
+                    <span>Auto Fit in Face Overlay</span>
+                </label>
+                <small>Follows your head and adjusts size as you move. Turn off for manual overlay controls.</small>
                 <div class="slider-item">
                     <div class="slider-label-row">
                         <span>Head Scale</span>
@@ -135,11 +140,11 @@
             </section>
 
             <!-- 2. Facial Expressions & Lip Sync -->
-            <section class="control-group">
-                <div class="group-title">Expression & Lip Sync</div>
+            <section class="control-group lip-sync-controls">
+                <div class="group-title">Lip Sync & Expressions</div>
                 <div class="slider-item">
                     <div class="slider-label-row">
-                        <span>Lip Sync / Mouth Boost</span>
+                        <label for="slider-mouth-sens">Mouth opening sensitivity</label>
                         <span class="slider-val" id="slider-mouth-sens-val">1.50</span>
                     </div>
                     <input type="range" id="slider-mouth-sens" min="0.8" max="3.0" step="0.05" value="1.50">
@@ -197,7 +202,7 @@
                 </div>
 
                 <div class="diag-bar-row">
-                    <div class="slider-label-row"><span>Mouth Jaw</span></div>
+                    <div class="slider-label-row"><span>Avatar mouth opening</span></div>
                     <div class="diag-bar-bg"><div class="diag-bar-fill" id="meter-mouth"></div></div>
                 </div>
                 <div class="diag-bar-row">

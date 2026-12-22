@@ -38,6 +38,7 @@ class MonkeyMojiApp {
         this.settings = {
             mode: 'overlay', // overlay, studio, greenscreen, transparent
             headScale: 1.28,
+            autoFit: true,
             neckOffsetY: 0.8,
             neckOffsetX: 0.0,
             depthOffsetZ: 0.0,
@@ -177,10 +178,12 @@ class MonkeyMojiApp {
                 }
             }
 
+            const mouthOpening = this.renderer.updateTracking(data, this.settings);
+            if (this.diagMouth) this.diagMouth.style.width = `${(mouthOpening ?? 0) * 100}%`;
+
             // Update diagnostics
             if (data.detected) {
                 const bs = data.blendshapes || {};
-                if (this.diagMouth) this.diagMouth.style.width = `${Math.min(100, (bs.jawOpen || 0) * 100)}%`;
                 if (this.diagSmile) this.diagSmile.style.width = `${Math.min(100, Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0) * 100)}%`;
                 if (this.diagEyes) this.diagEyes.style.width = `${Math.min(100, Math.max(bs.eyeBlinkLeft || 0, bs.eyeBlinkRight || 0) * 100)}%`;
 
@@ -190,8 +193,6 @@ class MonkeyMojiApp {
                 if (this.diagRoll) this.diagRoll.innerText = `${deg(data.rotation.roll)}°`;
             }
 
-            // Update 3D avatar pose and blendshapes
-            this.renderer.updateTracking(data, this.settings);
         };
 
         const renderFrame = () => {
@@ -227,6 +228,10 @@ class MonkeyMojiApp {
         };
 
         bindSlider('slider-head-scale', 'headScale');
+        const autoFit = document.getElementById('check-auto-fit');
+        autoFit?.addEventListener('change', () => {
+            this.settings.autoFit = autoFit.checked;
+        });
         bindSlider('slider-neck-y', 'neckOffsetY');
         bindSlider('slider-neck-x', 'neckOffsetX');
         bindSlider('slider-depth-z', 'depthOffsetZ');
@@ -382,6 +387,8 @@ class MonkeyMojiApp {
 
     resetDefaults() {
         this.settings.headScale = 1.28;
+        this.settings.autoFit = true;
+        document.getElementById('check-auto-fit').checked = true;
         this.settings.neckOffsetY = 0.8;
         this.settings.neckOffsetX = 0.0;
         this.settings.mouthMultiplier = 1.5;

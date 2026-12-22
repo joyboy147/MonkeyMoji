@@ -384,6 +384,40 @@ body {
 .sidebar-content::-webkit-scrollbar {
     width: 5px;
 }
+
+.lip-sync-controls {
+    order: -1;
+    padding: 14px;
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    border-radius: var(--radius-md);
+    background: rgba(245, 158, 11, 0.07);
+}
+
+.lip-sync-controls .group-title {
+    color: #fbbf24;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid #fbbf24;
+    outline-offset: 3px;
+}
+
+@media (max-width: 1200px) {
+    .bottom-dock {
+        left: 16px;
+        right: 16px;
+        bottom: 12px;
+        transform: none;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    .sidebar-panel {
+        bottom: 132px;
+        width: min(310px, 34vw);
+    }
+}
 .sidebar-content::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.15);
     border-radius: var(--radius-full);

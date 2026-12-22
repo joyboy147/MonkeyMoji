@@ -171,7 +171,8 @@ export class FaceTracker {
         const blendshapes = {};
         for (const cat of rawBlendshapes) {
             if (!this.blendshapeFilters[cat.categoryName]) {
-                this.blendshapeFilters[cat.categoryName] = new AdaptiveEMAFilter(0.65);
+                const isMouthChannel = /^(mouth|jaw|tongue)/.test(cat.categoryName);
+                this.blendshapeFilters[cat.categoryName] = new AdaptiveEMAFilter(isMouthChannel ? 0.88 : 0.65);
             }
             blendshapes[cat.categoryName] = this.blendshapeFilters[cat.categoryName].filter(cat.score);
         }
