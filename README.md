@@ -1,10 +1,14 @@
 # MonkeyMoji
 
-MonkeyMoji is a fun side project that replaces a face in your webcam feed or a saved video with an animated 3D monkey. The avatar follows head movement, blinks, and mouth shapes in real time. MonkeyMoji tracks one face at a time.
+**A real-time 3D monkey avatar for your webcam, video clips, and OBS scenes.**
+
+[Download for Windows or Linux](https://github.com/joyboy147/MonkeyMoji/releases/latest) · [OBS setup](#use-with-obs-studio) · [Run from source](#development)
+
+![MonkeyMoji in Studio mode wearing the Sun Wukong crown, with expression and accessory controls visible](docs/studio-preview.webp)
+
+MonkeyMoji is a fun side project that turns one face at a time into an expressive monkey. It follows head movement, blinks, and mouth shapes in real time, with tracking that runs locally.
 
 ## Download
-
-Get MonkeyMoji from [GitHub Releases](https://github.com/joyboy147/MonkeyMoji/releases).
 
 - **Windows x64** — Run the `.exe` installer.
 - **Linux x64** — Make the `.AppImage` executable, then open it.
@@ -28,7 +32,7 @@ Use **Transparent** mode if your capture method supports alpha.
 
 ## Development
 
-MonkeyMoji uses Electron, MediaPipe, and Three.js. Tracking runs locally, and the original monkey is generated in code from 3D primitives.
+MonkeyMoji uses Electron, MediaPipe, and Three.js. The original monkey is built from 3D primitives.
 
 With Node.js and npm installed, run:
 
