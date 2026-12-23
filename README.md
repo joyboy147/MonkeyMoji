@@ -40,3 +40,7 @@ With Node.js and npm installed, run:
 npm ci
 npm start
 ```
+
+## License
+
+MonkeyMoji’s original code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the MediaPipe license and the Studio background’s provenance status.
