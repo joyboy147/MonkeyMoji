@@ -43,4 +43,4 @@ npm start
 
 ## License
 
-MonkeyMoji’s original code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the MediaPipe license and the Studio background’s provenance status.
+MonkeyMoji’s original code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for MediaPipe licensing.
